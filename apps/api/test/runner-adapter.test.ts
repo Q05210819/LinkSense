@@ -742,6 +742,60 @@ describe("RunnerClient health", () => {
     });
   });
 
+  it.each([false, true])(
+    "accepts standalone runner readiness that reports user processes (model catalog: %s)",
+    async (withModelCatalog) => {
+      const modelCatalog = {
+        models: [
+          {
+            id: "gpt-5.2",
+            supported_reasoning_efforts: ["low", "medium", "high"],
+            default_reasoning_effort: "medium",
+          },
+        ],
+      };
+      const health = {
+        ...standaloneRunnerHealth(),
+        ...(withModelCatalog ? { model_catalog: modelCatalog } : {}),
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse(health)),
+      );
+
+      const parsed = await new RunnerClient(testConfig()).health();
+
+      expect(parsed.user_processes).toBe(0);
+      expect(parsed.model_catalog).toEqual(
+        withModelCatalog ? modelCatalog : undefined,
+      );
+    },
+  );
+
+  it("starts against the standalone runner readiness shape instead of failing the role", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockResolvedValueOnce(
+        jsonResponse(standaloneRunnerHealth()),
+      ),
+    );
+
+    await expect(
+      new RunnerClient(testConfig()).waitUntilReady(),
+    ).resolves.toBeUndefined();
+  });
+
+  it("still rejects readiness that omits a known required contract field", async () => {
+    const incomplete: Record<string, unknown> = standaloneRunnerHealth();
+    delete incomplete.running_turns;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse(incomplete)),
+    );
+
+    await expect(new RunnerClient(testConfig()).health()).rejects.toThrow();
+  });
+
   it.each(["legacy", "user-project-runtime-v25"])("rejects incompatible runner contract %s", async (version) => {
     vi.stubGlobal(
       "fetch",
@@ -1560,6 +1614,23 @@ function componentHealth() {
     status: "available",
     reason_code: null,
     checked_at: "2026-07-16T00:00:00.000Z",
+  };
+}
+
+function standaloneRunnerHealth() {
+  return {
+    status: "available",
+    checked_at: "2026-07-16T00:00:00.000Z",
+    workspace: componentHealth(),
+    codex_home: componentHealth(),
+    codex_app_server: { ...componentHealth(), cached: true },
+    running_turns: 0,
+    user_processes: 0,
+    app_server_processes: 0,
+    concurrency_limit: 20,
+    app_server_process_limit: 20,
+    process_limit: 20,
+    turn_start_contract_version: RUNNER_TURN_START_CONTRACT_VERSION,
   };
 }
 

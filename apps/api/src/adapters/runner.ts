@@ -66,7 +66,12 @@ const runnerHealthSchema = z.strictObject({
   codex_home: runnerComponentSchema,
   codex_app_server: runnerComponentSchema.extend({ cached: z.boolean() }),
   running_turns: z.number().int().nonnegative(),
+  // Standalone and worker-mode runners report the host user process count;
+  // the controller aggregates workers and does not expose this field.
+  user_processes: z.number().int().nonnegative().optional(),
   app_server_processes: z.number().int().nonnegative(),
+  // Present only when the runner can read the Codex model catalog.
+  model_catalog: codexModelReasoningCatalogSchema.optional(),
   concurrency_limit: z.number().int().positive(),
   app_server_process_limit: z.number().int().positive(),
   process_limit: z.number().int().positive(),
